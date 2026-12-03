@@ -67,7 +67,18 @@ jobs:
             // Pick and derive from a single snapshot, so that concurrent runs
             // that both find no open milestone compute the same next title.
             const all = versioned( await fetchMilestones( 'all' ) );
-            const open = all.filter( ( entry ) => entry.milestone.state === 'open' );
+            const closed = all.filter( ( entry ) => entry.milestone.state === 'closed' );
+            const released = closed.length > 0 ? closed[ closed.length - 1 ] : null;
+
+            // Relative to the latest release, skip stale open milestones and
+            // ones for a future major (e.g. `4.0.0` right after `3.0.0`
+            // shipped), which are reserved for breaking changes.
+            const open = all
+              .filter( ( entry ) => entry.milestone.state === 'open' )
+              .filter( ( entry ) => ! released || (
+                compare( entry, released ) > 0 &&
+                entry.version.parts[0] === released.version.parts[0]
+              ) );
             if ( open.length > 0 ) {
               milestone = open[0].milestone;
               core.info( `Using lowest open milestone ${ milestone.title }.` );
@@ -77,7 +88,7 @@ jobs:
                 return;
               }
 
-              const latest = all[ all.length - 1 ].version;
+              const latest = ( released ?? all[ all.length - 1 ] ).version;
               const [ major, minor, patch ] = latest.parts;
               const title = `${ latest.prefix }${ major }.${ minor }.${ patch + 1 }`;
 

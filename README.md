@@ -36,9 +36,11 @@ For example, if a repository releases `v2.2.6` or `v2.3.0`, the branch-alias sta
 
 When a pull request is merged into `main` or `master` and has no milestone yet, this workflow adds it to the next release milestone:
 
-1. If there are open milestones with version titles (e.g. `2.12.1`), it uses the lowest one
-2. Otherwise it creates a new milestone one patch version above the highest existing one (e.g. `2.12.0` → `2.12.1`)
+1. If there are open milestones with version titles (e.g. `2.12.1`) above the latest closed (released) one and within the same major version, it uses the lowest one
+2. Otherwise it creates a new milestone one patch version above the latest released one (e.g. `3.0.0` → `3.0.1`)
 3. If the repository has no versioned milestones at all, it does nothing
+
+Open milestones for a future major version (e.g. `4.0.0` right after `3.0.0` was released) are never picked automatically, so breaking changes have to be assigned to them by hand.
 
 ## Installing
 
