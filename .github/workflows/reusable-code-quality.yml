@@ -346,3 +346,61 @@ jobs:
       - name: Run PHPStan
         if: steps.check_phpstan_binary_file.outputs.files_exists == 'true'
         run: composer phpstan
+
+  # A fix or feature without a test is the most common gap in contributions, and
+  # an instruction to add one is easy for people and AI agents alike to skip. A
+  # pull request that changes PHP source must also change a Behat feature or a
+  # PHPUnit test, unless it carries the "no tests needed" label.
+  tests-changed:
+    name: Require tests for source changes
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The merge commit of the pull request and its first parent, the base, are
+      # all that is needed to list the changed files without asking the API, for
+      # which callers would have to grant `pull-requests: read`.
+      - name: Check out source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          show-progress: ${{ runner.debug == '1' && 'true' || 'false' }}
+
+      - name: Check the changed files
+        # An explicit bash shell sets pipefail, so a failed `curl | jq` counts as
+        # failed and the event's labels are used instead.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_LABELS: ${{ join(github.event.pull_request.labels.*.name, '\n') }}
+        run: |
+          files=$(git diff --name-only --diff-filter=d HEAD^1 HEAD)
+          source=$(printf '%s\n' "$files" | grep -E '^(php|src)/.*\.php$|^[^/]+-command\.php$' || true)
+          tests=$(printf '%s\n' "$files" | grep -E '^features/.*\.feature$|^tests/.*\.php$' || true)
+          if [ -z "$source" ] || [ -n "$tests" ]; then
+            exit 0
+          fi
+
+          # The labels are read when the job runs rather than taken from the event,
+          # so that re-running the job after adding the label is enough: callers do
+          # not trigger on `labeled`, which would re-run every job on any label.
+          # Without `issues: read` the token may not be allowed to read them, so the
+          # public API is tried next, and the event's labels are the fallback.
+          # A failed `gh api` still prints the error, so only a lookup that succeeds
+          # is kept.
+          if ! labels=$(timeout 30 gh api "repos/${REPO}/issues/${PR_NUMBER}/labels" --jq '.[].name' 2>/dev/null); then
+            if ! labels=$(curl --fail --silent --max-time 30 "https://api.github.com/repos/${REPO}/issues/${PR_NUMBER}/labels" | jq -r '.[].name' 2>/dev/null); then
+              labels=$(printf '%b\n' "$EVENT_LABELS")
+            fi
+          fi
+          if printf '%s\n' "$labels" | grep -qxF 'no tests needed'; then
+            echo "Skipped: the pull request has the \"no tests needed\" label."
+            exit 0
+          fi
+
+          echo "::error::This pull request changes PHP source but no Behat feature (features/*.feature) or PHPUnit test (tests/*.php). Add a test that fails without the change, or ask a maintainer to add the \"no tests needed\" label and re-run this job."
+          printf '%s\n' "$source"
+          exit 1
