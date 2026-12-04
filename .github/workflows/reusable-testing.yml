@@ -524,12 +524,14 @@ jobs:
             SHARDS=$(( SHARDS < 1 ? 1 : SHARDS > COVERAGE_SHARDS ? COVERAGE_SHARDS : SHARDS ))
             echo "Splitting the Behat tests with code coverage across ${SHARDS} runners, for ${SCENARIOS} scenarios."
 
-            # PCOV needs phpunit/php-code-coverage 9.1 or later. A package with a lock file that
-            # pins an older version gets it upgraded in the coverage job, so PCOV works there too.
+            # PCOV needs phpunit/php-code-coverage 9.1 or later, which needs PHP 7.3 or later. A
+            # package with a lock file that pins an older version gets it upgraded in the coverage
+            # job, so only entries on older PHP versions have to collect code coverage with Xdebug.
             COVERAGE=$(jq -c --argjson shards "${SHARDS}" '
               [
                 .include[] | select(.coverage == true) | . as $entry |
                 ($entry.coverage_shards // $shards) as $total |
+                ($entry | .coverage_driver //= (if (.php | tostring | test("^(5\\.|7\\.[0-2]$)")) then "xdebug" else "pcov" end)) as $entry |
                 if $total > 1 then
                   range(1; $total + 1) | $entry + { shard: "\(.)/\($total)" }
                 else
