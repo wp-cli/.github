@@ -237,8 +237,7 @@ jobs:
               {
                 "php": "8.5",
                 "wp": "latest",
-                "mysql": "mysql-8.0",
-                "coverage": true
+                "mysql": "mysql-8.0"
               },
               {
                 "php": "8.5",
@@ -260,7 +259,8 @@ jobs:
               {
                 "php": "8.6",
                 "wp": "latest",
-                "mysql": "mysql-8.0"
+                "mysql": "mysql-8.0",
+                "coverage": true
               },
               {
                 "php": "8.6",
@@ -420,26 +420,26 @@ jobs:
                 "nightly": true
               },
               {
-                "php": "8.5",
+                "php": "8.6",
                 "wp": "latest",
                 "dbtype": "sqlite",
                 "object_cache": "sqlite"
               },
               {
-                "php": "8.5",
+                "php": "8.6",
                 "wp": "trunk",
                 "dbtype": "sqlite",
                 "object_cache": "sqlite"
               },
               {
-                "php": "8.5",
+                "php": "8.6",
                 "wp": "trunk",
                 "dbtype": "sqlite",
                 "os": "macos-latest",
                 "nightly": true
               },
               {
-                "php": "8.5",
+                "php": "8.6",
                 "wp": "trunk",
                 "dbtype": "sqlite",
                 "os": "windows-2022",
