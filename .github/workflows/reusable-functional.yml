@@ -220,6 +220,25 @@ jobs:
         env:
           COMPOSER_ROOT_VERSION: dev-${{ github.event.repository.default_branch }}
 
+      # Most packages set `"lock": false`, but where one does not, installing the dependencies
+      # writes a composer.lock file. So ask Git whether one is committed rather than whether it exists.
+      - name: Check whether composer.lock is committed
+        id: lock_file
+        shell: bash
+        run: echo "committed=$(git ls-files --error-unmatch composer.lock > /dev/null 2>&1 && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      # A lock file is only committed by wp-cli/wp-cli-bundle. Its `config.platform.php`
+      # setting pins the dependencies to what PHP 7.2 can install, which keeps PHPUnit on
+      # 8.5 everywhere. Its phpunit/php-code-coverage 7.x can only collect code coverage
+      # with Xdebug, which is several times slower than PCOV. Upgrade PHPUnit to the newest
+      # version that the PHP version of this job can install, and with it php-code-coverage.
+      - name: Upgrade PHPUnit beyond the PHP version locked in composer.lock
+        if: ${{ inputs.coverage && steps.lock_file.outputs.committed == 'true' }}
+        shell: bash
+        run: |
+          composer config --unset platform.php
+          composer update --no-interaction --with-all-dependencies phpunit/phpunit
+
       # Waits for the Windows dependencies. `wait-all` rather than a named `wait`,
       # as the background step may have been skipped by its condition. A failure
       # there fails the job here.
