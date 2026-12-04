@@ -1,0 +1,56 @@
+name: Check AGENTS.md
+
+# AGENTS.md is synced to every repository and loaded into every AI agent's
+# context. A rule that a lint, test or error message can enforce belongs there
+# instead, so this keeps the file small and keeps what it says true.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'AGENTS.md'
+      - '.github/workflows/check-agents-md.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'AGENTS.md'
+      - '.github/workflows/check-agents-md.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check-agents-md:
+    name: Check AGENTS.md
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A blinded ablation over real tasks found that agents given the 9.8 KB
+      # version skipped writing tests that a 466-byte version got them to write.
+      - name: Stay within the byte budget
+        run: |
+          size=$(wc -c < AGENTS.md)
+          if [ "$size" -gt 1024 ]; then
+            echo "::error file=AGENTS.md::AGENTS.md is ${size} bytes, over the 1024-byte budget. Enforce the new rule with a lint, a test or an error message instead of adding prose."
+            exit 1
+          fi
+
+      - name: Name only Composer scripts that exist
+        run: |
+          curl --fail --silent --show-error --location -o "${RUNNER_TEMP}/composer.json" https://raw.githubusercontent.com/wp-cli/wp-cli/main/composer.json
+          missing=0
+          for script in $(grep -oE '`composer [a-z][a-z-]*' AGENTS.md | cut -d' ' -f2 | sort -u); do
+            if ! jq -e --arg s "$script" '.scripts[$s]' "${RUNNER_TEMP}/composer.json" > /dev/null; then
+              echo "::error file=AGENTS.md::\`composer ${script}\` is not a script in wp-cli/wp-cli's composer.json."
+              missing=1
+            fi
+          done
+          exit "$missing"

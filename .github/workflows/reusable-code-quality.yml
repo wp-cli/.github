@@ -346,3 +346,31 @@ jobs:
       - name: Run PHPStan
         if: steps.check_phpstan_binary_file.outputs.files_exists == 'true'
         run: composer phpstan
+
+  # A fix or feature without a test is the most common gap in contributions, and
+  # an instruction to add one is easy for people and AI agents alike to skip. A
+  # pull request that changes PHP source must also change a Behat feature or a
+  # PHPUnit test, unless it carries the "no tests needed" label.
+  tests-changed:
+    name: Require tests for source changes
+    if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'no tests needed') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check the changed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files?per_page=100" --jq '.[] | select(.status != "removed") | .filename')
+          source=$(printf '%s\n' "$files" | grep -E '^(php|src)/.*\.php$|^[^/]+-command\.php$' || true)
+          tests=$(printf '%s\n' "$files" | grep -E '^features/.*\.feature$|^tests/.*\.php$' || true)
+          if [ -n "$source" ] && [ -z "$tests" ]; then
+            echo "::error::This pull request changes PHP source but no Behat feature (features/*.feature) or PHPUnit test (tests/*.php). Add a test that fails without the change, or ask a maintainer to add the \"no tests needed\" label."
+            printf '%s\n' "$source"
+            exit 1
+          fi
