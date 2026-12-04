@@ -68,7 +68,8 @@ jobs:
         env:
           COMPOSER_ROOT_VERSION: dev-${{ github.event.repository.default_branch }}
 
-      # Installing the dependencies writes a composer.lock file, so ask Git whether one is committed.
+      # Most packages set `"lock": false`, but where one does not, installing the dependencies
+      # writes a composer.lock file. So ask Git whether one is committed rather than whether it exists.
       - name: Check whether composer.lock is committed
         id: lock_file
         shell: bash
