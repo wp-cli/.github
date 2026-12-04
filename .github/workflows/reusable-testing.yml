@@ -531,7 +531,7 @@ jobs:
               [
                 .include[] | select(.coverage == true) | . as $entry |
                 ($entry.coverage_shards // $shards) as $total |
-                ($entry | .coverage_driver //= (if (.php | tostring | test("^(5\\.|7\\.[0-2]$)")) then "xdebug" else "pcov" end)) as $entry |
+                ($entry | .coverage_driver //= (if (.php | tostring | test("^(5\\.|7\\.[0-2](\\.|$))")) then "xdebug" else "pcov" end)) as $entry |
                 if $total > 1 then
                   range(1; $total + 1) | $entry + { shard: "\(.)/\($total)" }
                 else
