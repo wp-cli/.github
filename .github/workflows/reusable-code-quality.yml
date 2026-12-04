@@ -368,6 +368,9 @@ jobs:
           show-progress: ${{ runner.debug == '1' && 'true' || 'false' }}
 
       - name: Check the changed files
+        # An explicit bash shell sets pipefail, so a failed `curl | jq` falls
+        # through to the next source of labels instead of yielding none.
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
