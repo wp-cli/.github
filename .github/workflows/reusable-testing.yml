@@ -258,6 +258,28 @@ jobs:
                 "nightly": true
               },
               {
+                "php": "8.6",
+                "wp": "latest",
+                "mysql": "mysql-8.0"
+              },
+              {
+                "php": "8.6",
+                "wp": "latest",
+                "mysql": "mysql-8.4"
+              },
+              {
+                "php": "8.6",
+                "wp": "latest",
+                "dbtype": "sqlite"
+              },
+              {
+                "php": "8.6",
+                "wp": "latest",
+                "mysql": "mariadb-11.4",
+                "dbtype": "mariadb",
+                "nightly": true
+              },
+              {
                 "php": "7.4",
                 "wp": "trunk",
                 "mysql": "mysql-8.0"
@@ -358,6 +380,28 @@ jobs:
               },
               {
                 "php": "8.5",
+                "wp": "trunk",
+                "mysql": "mariadb-11.4",
+                "dbtype": "mariadb",
+                "nightly": true
+              },
+              {
+                "php": "8.6",
+                "wp": "trunk",
+                "mysql": "mysql-8.0"
+              },
+              {
+                "php": "8.6",
+                "wp": "trunk",
+                "mysql": "mysql-8.4"
+              },
+              {
+                "php": "8.6",
+                "wp": "trunk",
+                "dbtype": "sqlite"
+              },
+              {
+                "php": "8.6",
                 "wp": "trunk",
                 "mysql": "mariadb-11.4",
                 "dbtype": "mariadb",
