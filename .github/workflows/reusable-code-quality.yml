@@ -324,13 +324,18 @@ jobs:
         env:
           COMPOSER_ROOT_VERSION: dev-${{ github.event.repository.default_branch }}
 
+      # Installing the dependencies writes a composer.lock file, so ask Git whether one is committed.
+      - name: Check whether composer.lock is committed
+        id: lock_file
+        run: echo "committed=$(git ls-files --error-unmatch composer.lock > /dev/null 2>&1 && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
       # A lock file is only committed by wp-cli/wp-cli-bundle. Its `config.platform.php`
       # setting pins the dependencies to what PHP 7.2 can install, which keeps PHPStan on
       # 1.x. Static analysis does not need to match the shipped dependencies, so upgrade
       # PHPStan and its extensions here. `--ignore-platform-req=php` leaves composer.json
       # untouched, as PHPStan reads the PHP version to analyse for from it.
       - name: Upgrade PHPStan beyond the PHP version locked in composer.lock
-        if: steps.check_files.outputs.files_exists == 'true' && hashFiles('composer.lock') != ''
+        if: steps.check_files.outputs.files_exists == 'true' && steps.lock_file.outputs.committed == 'true'
         run: composer update --no-interaction --with-all-dependencies --ignore-platform-req=php 'phpstan/*' '*/phpstan-*'
 
       - name: Check existence of vendor/bin/phpstan file
