@@ -47,7 +47,7 @@ jobs:
         run: |
           curl --fail --silent --show-error --location -o "${RUNNER_TEMP}/composer.json" https://raw.githubusercontent.com/wp-cli/wp-cli/main/composer.json
           missing=0
-          for script in $(grep -oE '`composer [a-z][a-z-]*' AGENTS.md | cut -d' ' -f2 | sort -u); do
+          for script in $(grep -oE '`composer [^[:space:]`]+' AGENTS.md | cut -d' ' -f2 | sort -u); do
             if ! jq -e --arg s "$script" '.scripts[$s]' "${RUNNER_TEMP}/composer.json" > /dev/null; then
               echo "::error file=AGENTS.md::\`composer ${script}\` is not a script in wp-cli/wp-cli's composer.json."
               missing=1

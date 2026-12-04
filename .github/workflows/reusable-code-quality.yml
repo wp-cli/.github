@@ -353,24 +353,45 @@ jobs:
   # PHPUnit test, unless it carries the "no tests needed" label.
   tests-changed:
     name: Require tests for source changes
-    if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'no tests needed') }}
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
     steps:
+      # The merge commit of the pull request and its first parent, the base, are
+      # all that is needed to list the changed files without asking the API, for
+      # which callers would have to grant `pull-requests: read`.
+      - name: Check out source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          show-progress: ${{ runner.debug == '1' && 'true' || 'false' }}
+
       - name: Check the changed files
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_LABELS: ${{ join(github.event.pull_request.labels.*.name, '\n') }}
         run: |
-          files=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files?per_page=100" --jq '.[] | select(.status != "removed") | .filename')
+          # The labels are read when the job runs rather than taken from the event,
+          # so that re-running the job after adding the label is enough: callers do
+          # not trigger on `labeled`, which would re-run every job on any label.
+          # Without `issues: read` the token may not be allowed to read them, so the
+          # public API is tried next, and the event's labels are the fallback.
+          labels=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/labels" --jq '.[].name' 2>/dev/null \
+            || curl --fail --silent "https://api.github.com/repos/${REPO}/issues/${PR_NUMBER}/labels" | jq -r '.[].name' 2>/dev/null \
+            || printf '%b\n' "$EVENT_LABELS")
+          if printf '%s\n' "$labels" | grep -qxF 'no tests needed'; then
+            echo "Skipped: the pull request has the \"no tests needed\" label."
+            exit 0
+          fi
+
+          files=$(git diff --name-only --diff-filter=d HEAD^1 HEAD)
           source=$(printf '%s\n' "$files" | grep -E '^(php|src)/.*\.php$|^[^/]+-command\.php$' || true)
           tests=$(printf '%s\n' "$files" | grep -E '^features/.*\.feature$|^tests/.*\.php$' || true)
           if [ -n "$source" ] && [ -z "$tests" ]; then
-            echo "::error::This pull request changes PHP source but no Behat feature (features/*.feature) or PHPUnit test (tests/*.php). Add a test that fails without the change, or ask a maintainer to add the \"no tests needed\" label."
+            echo "::error::This pull request changes PHP source but no Behat feature (features/*.feature) or PHPUnit test (tests/*.php). Add a test that fails without the change, or ask a maintainer to add the \"no tests needed\" label and re-run this job."
             printf '%s\n' "$source"
             exit 1
           fi
