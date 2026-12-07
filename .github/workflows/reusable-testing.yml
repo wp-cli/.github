@@ -444,6 +444,13 @@ jobs:
                 "dbtype": "sqlite",
                 "os": "windows-2022",
                 "nightly": true
+              },
+              {
+                "php": "8.6",
+                "wp": "trunk",
+                "mysql": "mysql-8.4",
+                "os": "windows-2022",
+                "nightly": true
               }
             ]
           }

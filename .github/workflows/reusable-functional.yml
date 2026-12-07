@@ -272,12 +272,14 @@ jobs:
         if: ${{ inputs.dbtype != 'sqlite' && steps.shard.outputs.skip != 'true' }}
         run: composer prepare-tests
 
+      # Windows has no Unix sockets, so MySQL is only reached over TCP there, and the
+      # scenarios that connect through a socket are skipped.
       - name: Check Behat environment
         if: ${{ steps.shard.outputs.skip != 'true' }}
         env:
           WP_VERSION: '${{ inputs.wp }}'
           WP_CLI_TEST_DBTYPE: ${{ inputs.dbtype || 'mysql' }}
-          WP_CLI_TEST_DBSOCKET: '${{ steps.setup-mysql.outputs.base-dir }}/tmp/mysql.sock'
+          WP_CLI_TEST_DBSOCKET: ${{ !startsWith( inputs.os, 'windows' ) && format( '{0}/tmp/mysql.sock', steps.setup-mysql.outputs.base-dir ) || '' }}
           WP_CLI_TEST_DEBUG_BEHAT_ENV: 1
         run: composer behat
 
@@ -286,7 +288,7 @@ jobs:
         env:
           WP_VERSION: '${{ inputs.wp }}'
           WP_CLI_TEST_DBTYPE: ${{ inputs.dbtype || 'mysql' }}
-          WP_CLI_TEST_DBSOCKET: '${{ steps.setup-mysql.outputs.base-dir }}/tmp/mysql.sock'
+          WP_CLI_TEST_DBSOCKET: ${{ !startsWith( inputs.os, 'windows' ) && format( '{0}/tmp/mysql.sock', steps.setup-mysql.outputs.base-dir ) || '' }}
           WP_CLI_TEST_COVERAGE: ${{ inputs.coverage }}
           BEHAT_ARGS: ${{ format( '{0}', runner.debug && '--format=pretty' ) }}
           # Spread the scenarios over parallel workers, each in its own throwaway containers.
