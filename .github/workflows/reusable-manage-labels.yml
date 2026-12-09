@@ -49,6 +49,7 @@ jobs:
             const standardLabels = [
               { name: 'good-first-issue', color: '7057ff', description: 'Good for newcomers' },
               { name: 'help-wanted', color: '008672', description: 'Extra attention is needed' },
+              { name: 'no tests needed', color: 'ededed', description: 'Change does not require new or updated tests' },
               { name: 'scope:documentation', color: 'FEF2C0', description: 'Related to documentation' },
               { name: 'scope:testing', color: 'FEF2C0', description: 'Related to testing' },
               { name: 'scope:distribution', color: '5B7E7E', description: 'Related to distribution' },
