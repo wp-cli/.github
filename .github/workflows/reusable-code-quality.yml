@@ -71,6 +71,7 @@ jobs:
         with:
           php-version: 'latest'
           ini-values: zend.assertions=1, error_reporting=-1, display_errors=On
+          coverage: none
           tools: cs2pr
         env:
           COMPOSER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -161,7 +162,19 @@ jobs:
 
       - name: Check existence of vendor/bin/run-gherkin-lint-tests file
         id: check_linter_file
-        run: echo "files_exists=$(test -f vendor/bin/run-gherkin-lint-tests && composer run-script --list 2>/dev/null | grep -q 'lint-gherkin' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "files_exists=$(test -f vendor/bin/run-gherkin-lint-tests && composer run-script --list 2>/dev/null | grep -q 'lint-gherkin' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "has_features=$(test -d features && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      # Cache the npx download of gherkin-lint-plus (pinned in wp-cli-tests' package.json).
+      - name: Cache npm packages for Gherkin linter
+        if: steps.check_linter_file.outputs.files_exists == 'true' && steps.check_linter_file.outputs.has_features == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-gherkin-lint-npm-${{ hashFiles('package.json', 'vendor/wp-cli/wp-cli-tests/package.json') || steps.composer-cache-suffix.outputs.value }}
+          restore-keys: |
+            ${{ runner.os }}-gherkin-lint-npm-
 
       # The ruleset, the pinned linter version and the invocation all live in
       # wp-cli-tests, so that contributors can run the identical check locally
@@ -195,12 +208,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # Spreads the nightly runs of all repositories over 20 minutes, so they
-      # don't all query Packagist at the same moment.
-      - name: Wait a random delay
-        if: github.event_name == 'schedule'
-        run: sleep $(( RANDOM % 1200 ))
-
       - name: Check out source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -215,6 +222,12 @@ jobs:
       - name: Check existence of composer.lock file
         id: check_files
         run: echo "files_exists=$(test -f composer.lock && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      # Spreads the nightly runs of repositories with a lock file over 20
+      # minutes, so they don't all query Packagist at the same moment.
+      - name: Wait a random delay
+        if: github.event_name == 'schedule' && steps.check_files.outputs.files_exists == 'true'
+        run: sleep $(( RANDOM % 1200 ))
 
       - name: Set up PHP environment
         if: steps.check_files.outputs.files_exists == 'true'
@@ -254,10 +267,12 @@ jobs:
         run: echo "value=$(date -u +%Y-%W)" >> "$GITHUB_OUTPUT"
 
       - name: Set up PHP environment
+        id: setup-php
         if: steps.check_files.outputs.files_exists == 'true'
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: 'latest'
+          coverage: none
           tools: cs2pr
         env:
           COMPOSER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -274,9 +289,22 @@ jobs:
         id: check_phpcs_binary_file
         run: echo "files_exists=$(test -f vendor/bin/phpcs && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
+      # PHPCS hashes each scanned file, the ruleset, and its own version inside
+      # the cache file, so unchanged files are skipped safely across runs.
+      - name: Cache PHPCS results
+        if: steps.check_phpcs_binary_file.outputs.files_exists == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/phpcs-cache.json
+          key: ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpcs.xml.dist', 'phpcs.xml') }}-${{ steps.composer-cache-suffix.outputs.value }}
+          restore-keys: |
+            ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpcs.xml.dist', 'phpcs.xml') }}-
+            ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-
+            ${{ runner.os }}-phpcs-
+
       - name: Run PHPCS
         if: steps.check_phpcs_binary_file.outputs.files_exists == 'true'
-        run: vendor/bin/phpcs -q --report=full --report-checkstyle=/tmp/phpcs-checkstyle-report.xml
+        run: vendor/bin/phpcs -q --cache=/tmp/phpcs-cache.json --report=full --report-checkstyle=/tmp/phpcs-checkstyle-report.xml
 
       - name: Convert PHPCS report to PR comments
         if: always()
@@ -308,11 +336,12 @@ jobs:
         run: echo "value=$(date -u +%Y-%W)" >> "$GITHUB_OUTPUT"
 
       - name: Set up PHP environment
+        id: setup-php
         if: steps.check_files.outputs.files_exists == 'true'
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: 'latest'
-          tools: cs2pr
+          coverage: none
         env:
           COMPOSER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -342,6 +371,20 @@ jobs:
       - name: Check existence of vendor/bin/phpstan file
         id: check_phpstan_binary_file
         run: echo "files_exists=$(test -f vendor/bin/phpstan && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      # PHPStan stores its incremental result cache in sys_get_temp_dir()/phpstan
+      # (/tmp/phpstan on Ubuntu) by default and invalidates entries automatically
+      # when source files, stubs, config, or PHPStan versions change.
+      - name: Cache PHPStan result cache
+        if: steps.check_phpstan_binary_file.outputs.files_exists == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/phpstan
+          key: ${{ runner.os }}-phpstan-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpstan.neon.dist', 'phpstan.neon') }}-${{ steps.composer-cache-suffix.outputs.value }}
+          restore-keys: |
+            ${{ runner.os }}-phpstan-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpstan.neon.dist', 'phpstan.neon') }}-
+            ${{ runner.os }}-phpstan-${{ steps.setup-php.outputs.php-version || 'latest' }}-
+            ${{ runner.os }}-phpstan-
 
       - name: Run PHPStan
         if: steps.check_phpstan_binary_file.outputs.files_exists == 'true'
