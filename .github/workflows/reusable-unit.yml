@@ -42,10 +42,13 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '${{ inputs.php }}'
-          ini-values: zend.assertions=1, error_reporting=-1, display_errors=On
+          # PCOV needs phpunit/php-code-coverage 9.1 or later, which needs PHP 7.3 or later.
+          # Restrict pcov.directory to the workspace and exclude vendor/ so PCOV does not
+          # instrument dependencies.
+          ini-values: zend.assertions=1, error_reporting=-1, display_errors=On${{ inputs.coverage && !( startsWith( inputs.php, '5.' ) || startsWith( inputs.php, '7.0' ) || startsWith( inputs.php, '7.1' ) || startsWith( inputs.php, '7.2' ) ) && format( ', pcov.directory={0}, "pcov.exclude=~/vendor/~"', github.workspace ) || '' }}
           extensions: zip, fileinfo
-          coverage: ${{ inputs.coverage && 'xdebug' || 'none' }}
-          tools: composer,cs2pr
+          coverage: ${{ inputs.coverage && ( ( startsWith( inputs.php, '5.' ) || startsWith( inputs.php, '7.0' ) || startsWith( inputs.php, '7.1' ) || startsWith( inputs.php, '7.2' ) ) && 'xdebug' || 'pcov' ) || 'none' }}
+          tools: composer
         env:
           COMPOSER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Windows runners don't pick up patched PHP builds on their own (shivammathur/setup-php#1139).
@@ -87,11 +90,20 @@ jobs:
           composer update --no-interaction --with-all-dependencies phpunit/phpunit
 
       # PHPUnit 10+ may fail a test run when the "old" configuration format is used.
-      # Luckily, there is a built-in migration tool since PHPUnit 9.3.
+      # Luckily, there is a built-in migration tool since PHPUnit 9.3. Skip the extra
+      # Composer + PHPUnit boot when the configuration already uses a PHPUnit 10+ schema.
       - name: Migrate PHPUnit configuration for PHPUnit 10+
         if: ${{ inputs.php >= 8.2 || inputs.php == 'nightly' }}
         continue-on-error: true
-        run: composer phpunit -- --migrate-configuration
+        shell: bash
+        run: |
+          CONFIG=phpunit.xml
+          [ -f "$CONFIG" ] || CONFIG=phpunit.xml.dist
+          if [ -f "$CONFIG" ] && grep -qE 'schema\.phpunit\.de/[1-9][0-9]+\.' "$CONFIG" && ! grep -q 'convertErrorsToExceptions' "$CONFIG"; then
+            echo "${CONFIG} already uses a PHPUnit 10+ configuration schema; skipping migration."
+            exit 0
+          fi
+          composer phpunit -- --migrate-configuration
 
       - name: Setup problem matcher to provide annotations for PHPUnit
         run: echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
