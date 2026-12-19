@@ -121,6 +121,7 @@ jobs:
       - name: Setup MySQL Server
         id: setup-mysql
         if: ${{ inputs.dbtype != 'sqlite' }}
+        timeout-minutes: 10
         uses: shogo82148/actions-setup-mysql@13a38f2af408e58a0c80168fc620a63a15357339 # v1
         with:
           mysql-version: ${{ inputs.mysql }}
@@ -129,8 +130,15 @@ jobs:
           user: ${{ env.WP_CLI_TEST_DBUSER}}
           password: ${{ env.WP_CLI_TEST_DBPASS}}
           # Fall back to legacy configuration for MySQL 5.6, 5.7, 8.0 and MariaDB.
+          # Throwaway test databases do not need crash durability; disable doublewrite,
+          # per-transaction log flushes, and binary logging (enabled by default in MySQL 8.0+).
+          # Keep [client] options last so server options stay under [mysqld].
           my-cnf: |
             ${{ steps.mysql-config.outputs.auth-config || 'default_authentication_plugin=mysql_native_password' }}
+            innodb_flush_log_at_trx_commit=0
+            sync_binlog=0
+            skip_log_bin
+            innodb_doublewrite=0
             ${{ inputs.dbtype == 'mariadb' && '[client]' || '' }}
             ${{ inputs.dbtype == 'mariadb' && 'disable-ssl-verify-server-cert' || '' }}
 
@@ -271,6 +279,35 @@ jobs:
       - name: Prepare test database
         if: ${{ inputs.dbtype != 'sqlite' && steps.shard.outputs.skip != 'true' }}
         run: composer prepare-tests
+
+      # FeatureContext::get_extension_cache_path() caches WordPress.org plugins and
+      # themes under sys_get_temp_dir()/wp-cli-test-extension-cache. Resolving the
+      # path through PHP keeps Linux (/tmp), macOS ($TMPDIR), and Windows (D:\Temp)
+      # aligned with what Behat actually uses.
+      - name: Determine Behat extension cache directory
+        id: extension-cache
+        if: ${{ steps.shard.outputs.skip != 'true' }}
+        shell: bash
+        env:
+          SHARD: ${{ inputs.shard }}
+        run: |
+          DIR=$(php -r 'echo rtrim(sys_get_temp_dir(), "/\\") . DIRECTORY_SEPARATOR . "wp-cli-test-extension-cache";')
+          printf 'dir=%s\n' "$DIR" >> "$GITHUB_OUTPUT"
+          if [ -n "$SHARD" ]; then
+            printf 'shard_suffix=-%s\n' "${SHARD//\//-of-}" >> "$GITHUB_OUTPUT"
+          else
+            echo "shard_suffix=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache WordPress extensions downloaded during Behat runs
+        if: ${{ steps.shard.outputs.skip != 'true' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.extension-cache.outputs.dir }}
+          key: ${{ runner.os }}-wp-ext-${{ inputs.php }}-${{ inputs.wp }}-${{ steps.composer-cache-suffix.outputs.value }}${{ steps.extension-cache.outputs.shard_suffix }}
+          restore-keys: |
+            ${{ runner.os }}-wp-ext-${{ inputs.php }}-${{ inputs.wp }}-${{ steps.composer-cache-suffix.outputs.value }}-
+            ${{ runner.os }}-wp-ext-${{ inputs.php }}-${{ inputs.wp }}-
 
       # Windows has no Unix sockets, so MySQL is only reached over TCP there, and the
       # scenarios that connect through a socket are skipped.
