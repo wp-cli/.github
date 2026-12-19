@@ -90,20 +90,11 @@ jobs:
           composer update --no-interaction --with-all-dependencies phpunit/phpunit
 
       # PHPUnit 10+ may fail a test run when the "old" configuration format is used.
-      # Luckily, there is a built-in migration tool since PHPUnit 9.3. Skip the extra
-      # Composer + PHPUnit boot when the configuration already uses a PHPUnit 10+ schema.
+      # Luckily, there is a built-in migration tool since PHPUnit 9.3.
       - name: Migrate PHPUnit configuration for PHPUnit 10+
         if: ${{ inputs.php >= 8.2 || inputs.php == 'nightly' }}
         continue-on-error: true
-        shell: bash
-        run: |
-          CONFIG=phpunit.xml
-          [ -f "$CONFIG" ] || CONFIG=phpunit.xml.dist
-          if [ -f "$CONFIG" ] && grep -qE 'schema\.phpunit\.de/[1-9][0-9]+\.' "$CONFIG" && ! grep -q 'convertErrorsToExceptions' "$CONFIG"; then
-            echo "${CONFIG} already uses a PHPUnit 10+ configuration schema; skipping migration."
-            exit 0
-          fi
-          composer phpunit -- --migrate-configuration
+        run: composer phpunit -- --migrate-configuration
 
       - name: Setup problem matcher to provide annotations for PHPUnit
         run: echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
