@@ -306,8 +306,7 @@ jobs:
           path: ${{ steps.extension-cache.outputs.dir }}
           key: ${{ runner.os }}-wp-ext-${{ inputs.php }}-${{ inputs.wp }}-${{ steps.composer-cache-suffix.outputs.value }}${{ steps.extension-cache.outputs.shard_suffix }}
           restore-keys: |
-            ${{ runner.os }}-wp-ext-${{ inputs.php }}-${{ inputs.wp }}-${{ steps.composer-cache-suffix.outputs.value }}-
-            ${{ runner.os }}-wp-ext-${{ inputs.php }}-${{ inputs.wp }}-
+            ${{ runner.os }}-wp-ext-${{ inputs.php }}-${{ inputs.wp }}-${{ steps.composer-cache-suffix.outputs.value }}
 
       # Windows has no Unix sockets, so MySQL is only reached over TCP there, and the
       # scenarios that connect through a socket are skipped.

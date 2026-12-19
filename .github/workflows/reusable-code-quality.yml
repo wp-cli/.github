@@ -287,20 +287,56 @@ jobs:
 
       - name: Check existence of vendor/bin/phpcs file
         id: check_phpcs_binary_file
-        run: echo "files_exists=$(test -f vendor/bin/phpcs && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        run: |
+          if [ -f vendor/bin/phpcs ]; then
+            echo "files_exists=true" >> "$GITHUB_OUTPUT"
+            DEPS_HASH=$(php -r '
+              if ( ! is_file( "vendor/composer/installed.json" ) ) {
+                exit( 0 );
+              }
+              $installed = json_decode( (string) file_get_contents( "vendor/composer/installed.json" ), true );
+              if ( ! is_array( $installed ) ) {
+                exit( 0 );
+              }
+              $packages = isset( $installed["packages"] ) && is_array( $installed["packages"] )
+                ? $installed["packages"]
+                : $installed;
+              $entries = [];
+              foreach ( $packages as $pkg ) {
+                if ( ! is_array( $pkg ) || empty( $pkg["name"] ) ) {
+                  continue;
+                }
+                $entries[ $pkg["name"] ] = [
+                  "version" => $pkg["version_normalized"] ?? $pkg["version"] ?? "",
+                  "dist"    => $pkg["dist"]["reference"] ?? "",
+                  "source"  => $pkg["source"]["reference"] ?? "",
+                ];
+              }
+              if ( empty( $entries ) ) {
+                exit( 0 );
+              }
+              ksort( $entries );
+              echo hash( "sha256", (string) json_encode( $entries ) );
+            ')
+            echo "deps_hash=${DEPS_HASH}" >> "$GITHUB_OUTPUT"
+          else
+            echo "files_exists=false" >> "$GITHUB_OUTPUT"
+            echo "deps_hash=" >> "$GITHUB_OUTPUT"
+          fi
 
       # PHPCS hashes each scanned file, the ruleset, and its own version inside
-      # the cache file, so unchanged files are skipped safely across runs.
+      # the cache file, but lazily-loaded dependency classes (such as Slevomat
+      # sniffs and PHPDoc parser classes) are not hashed during initialization.
+      # Keying the cache on resolved Composer dependency versions and references
+      # ensures dependency upgrades always invalidate stale results.
       - name: Cache PHPCS results
-        if: steps.check_phpcs_binary_file.outputs.files_exists == 'true'
+        if: steps.check_phpcs_binary_file.outputs.files_exists == 'true' && steps.check_phpcs_binary_file.outputs.deps_hash != ''
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/phpcs-cache.json
-          key: ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpcs.xml.dist', 'phpcs.xml') }}-${{ steps.composer-cache-suffix.outputs.value }}
+          key: ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpcs.xml.dist', 'phpcs.xml') }}-${{ steps.check_phpcs_binary_file.outputs.deps_hash }}-${{ steps.composer-cache-suffix.outputs.value }}
           restore-keys: |
-            ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpcs.xml.dist', 'phpcs.xml') }}-
-            ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-
-            ${{ runner.os }}-phpcs-
+            ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpcs.xml.dist', 'phpcs.xml') }}-${{ steps.check_phpcs_binary_file.outputs.deps_hash }}-
 
       - name: Run PHPCS
         if: steps.check_phpcs_binary_file.outputs.files_exists == 'true'
