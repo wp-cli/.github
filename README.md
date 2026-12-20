@@ -25,12 +25,12 @@ This repository contains reusable GitHub Actions workflows that are automaticall
 The branch alias checker workflow automatically ensures that the Composer `branch-alias` in each repository's `composer.json` is up-to-date. It:
 
 1. Runs on every release or can be triggered manually
-2. Checks the latest release tag
-3. On a new major release (`vX.0.0`), updates the branch-alias to `X.x-dev`
-4. Skips minor and patch releases, as the branch-alias should remain unchanged
+2. Checks the latest stable release tag (`vX.Y.Z`)
+3. Leaves the branch-alias alone if it is still ahead of that release: `X.x-dev`, `X.Y.x-dev` (or a higher minor), or an alias for an upcoming major
+4. Otherwise updates the branch-alias to `X.x-dev`
 5. Creates a pull request if an update is needed
 
-For example, if a repository releases `v2.2.6` or `v2.3.0`, the branch-alias stays at `2.x-dev`. Only when releasing `v3.0.0` should it change to `3.x-dev`.
+For example, if a repository releases `v2.2.6` or `v2.3.0`, a branch-alias of `2.x-dev` stays unchanged. A stale branch-alias such as `2.1.x-dev` is updated to `2.x-dev`, since `dev-main` would otherwise sort below the latest release and could not satisfy constraints such as `^2.3`. When releasing `v3.0.0`, the branch-alias changes to `3.x-dev`.
 
 #### Milestone Merged Pull Requests
 

@@ -49,7 +49,7 @@ jobs:
         id: check_alias
         run: |
           # Get the latest stable release tag (exclude pre-releases)
-          LATEST_TAG=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-version:refname | head -n 1)
+          LATEST_TAG=$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
           
           if [ -z "$LATEST_TAG" ]; then
             echo "No stable release tags found, skipping branch-alias check"
@@ -71,13 +71,6 @@ jobs:
           # Validate that MAJOR, MINOR, and PATCH are numeric
           if ! [[ "$MAJOR" =~ ^[0-9]+$ ]] || ! [[ "$MINOR" =~ ^[0-9]+$ ]] || ! [[ "$PATCH" =~ ^[0-9]+$ ]]; then
             echo "Invalid version format: $VERSION"
-            echo "needs_update=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          
-          # Only update branch alias for major releases (minor and patch releases should keep the existing alias)
-          if [ "$MINOR" != "0" ] || [ "$PATCH" != "0" ]; then
-            echo "Not a major release (v${MAJOR}.0.0), skipping branch-alias update"
             echo "needs_update=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -106,7 +99,26 @@ jobs:
           
           echo "Current branch-alias ($BRANCH_KEY): $CURRENT_ALIAS"
           
-          if [ "$CURRENT_ALIAS" != "$EXPECTED_ALIAS" ]; then
+          # The alias is fine as long as dev-main/dev-master still sorts above the
+          # latest release, so that constraints like ^X.Y resolve to it. This lets
+          # repositories keep a major alias (X.x-dev), a minor alias that is ahead
+          # of the latest release (X.Y.x-dev), or an alias for an upcoming major.
+          # Anything older (e.g. 5.1.x-dev after v5.7.0 was released) gets updated.
+          NEEDS_UPDATE=true
+          if [[ "$CURRENT_ALIAS" =~ ^([0-9]+)\.x-dev$ ]]; then
+            ALIAS_MAJOR=$((10#${BASH_REMATCH[1]}))
+            if (( ALIAS_MAJOR >= 10#$MAJOR )); then
+              NEEDS_UPDATE=false
+            fi
+          elif [[ "$CURRENT_ALIAS" =~ ^([0-9]+)\.([0-9]+)\.x-dev$ ]]; then
+            ALIAS_MAJOR=$((10#${BASH_REMATCH[1]}))
+            ALIAS_MINOR=$((10#${BASH_REMATCH[2]}))
+            if (( ALIAS_MAJOR > 10#$MAJOR )) || { (( ALIAS_MAJOR == 10#$MAJOR )) && (( ALIAS_MINOR >= 10#$MINOR )); }; then
+              NEEDS_UPDATE=false
+            fi
+          fi
+
+          if [ "$NEEDS_UPDATE" = "true" ]; then
             echo "Branch alias needs update"
             {
               echo "needs_update=true"
@@ -143,7 +155,7 @@ jobs:
             - Previous branch-alias: `${{ steps.check_alias.outputs.current_alias }}`
             - Updated branch-alias: `${{ steps.check_alias.outputs.expected_alias }}`
 
-            The branch-alias should point to the major development version for the latest major release.
+            The previous branch-alias was behind the latest release, so version constraints that require the latest release could not be satisfied by the development branch (for example when it is used as a path repository). The branch-alias should point to the major development version of the latest release.
           STEPS_CHECK_ALIAS_OUTPUTS_EXPECTED_ALIAS: ${{ steps.check_alias.outputs.expected_alias }}
           GITHUB_EVENT_REPOSITORY_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
