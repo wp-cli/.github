@@ -109,6 +109,8 @@ jobs:
       - name: Determine MySQL authentication configuration
         id: mysql-config
         if: ${{ inputs.dbtype != 'sqlite' && inputs.mysql == 'mysql-8.4' }}
+        # Windows runners default to PowerShell, where $GITHUB_OUTPUT is not the output file.
+        shell: bash
         run: |
           echo "auth-config<<EOF" >> $GITHUB_OUTPUT
           echo "mysql_native_password=ON" >> $GITHUB_OUTPUT
