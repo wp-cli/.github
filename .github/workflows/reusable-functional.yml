@@ -61,7 +61,7 @@ jobs:
     # having to fork this workflow. Explicit macOS/Windows legs are unaffected.
     runs-on: ${{ inputs.os || vars.RUNNERS_NAME || 'ubuntu-22.04' }}
 
-    continue-on-error: ${{ inputs.dbtype == 'mariadb' || inputs.php == 'nightly' || startsWith( inputs.os, 'windows' ) || startsWith( inputs.os, 'macos' ) }}
+    continue-on-error: ${{ inputs.php == 'nightly' || startsWith( inputs.os, 'windows' ) || startsWith( inputs.os, 'macos' ) }}
 
     timeout-minutes: ${{ ( startsWith( inputs.os, 'windows' ) || startsWith( inputs.os, 'macos' ) ) && 120 || inputs.coverage && 90 || 60 }}
 
@@ -105,17 +105,37 @@ jobs:
           persist-credentials: false
           show-progress: ${{ runner.debug == '1' && 'true' || 'false' }}
 
-      # MySQL 8.4 requires explicit loading of mysql_native_password plugin
+      # PHP 7.3 and earlier do not support caching_sha2_password (the default
+      # since MySQL 8.0), so configure mysql_native_password for them. MySQL 8.4
+      # requires loading that plugin explicitly, and MySQL 9.0+ removed it
+      # altogether (so MySQL 9.0+ must only run on PHP 7.4+). MariaDB does not
+      # use default_authentication_plugin.
       - name: Determine MySQL authentication configuration
         id: mysql-config
-        if: ${{ inputs.dbtype != 'sqlite' && inputs.mysql == 'mysql-8.4' }}
+        if: ${{ inputs.dbtype != 'sqlite' && inputs.dbtype != 'mariadb' }}
         # Windows runners default to PowerShell, where $GITHUB_OUTPUT is not the output file.
         shell: bash
+        env:
+          MYSQL_VERSION: ${{ inputs.mysql }}
+          PHP_VERSION: ${{ inputs.php }}
         run: |
-          echo "auth-config<<EOF" >> $GITHUB_OUTPUT
-          echo "mysql_native_password=ON" >> $GITHUB_OUTPUT
-          echo "authentication_policy=mysql_native_password," >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          case "$PHP_VERSION" in
+            5.*|7.[0-3]|7.[0-3].*)
+              case "$MYSQL_VERSION" in
+                mysql-8.4|mysql-8.4.*|8.4|8.4.*)
+                  {
+                    echo "auth-config<<EOF"
+                    echo "mysql_native_password=ON"
+                    echo "authentication_policy=mysql_native_password,"
+                    echo "EOF"
+                  } >> "$GITHUB_OUTPUT"
+                  ;;
+                mysql-5.*|5.*|mysql-8.[0-3]|mysql-8.[0-3].*|8.[0-3]|8.[0-3].*)
+                  echo "auth-config=default_authentication_plugin=mysql_native_password" >> "$GITHUB_OUTPUT"
+                  ;;
+              esac
+              ;;
+          esac
 
       # Not run in the background alongside the setup below: the action unpacks
       # its binaries with the system `tar`, which fails to load libpcre2 while
@@ -131,12 +151,11 @@ jobs:
           root-password: ${{ env.WP_CLI_TEST_DBROOTPASS }}
           user: ${{ env.WP_CLI_TEST_DBUSER}}
           password: ${{ env.WP_CLI_TEST_DBPASS}}
-          # Fall back to legacy configuration for MySQL 5.6, 5.7, 8.0 and MariaDB.
           # Throwaway test databases do not need crash durability; disable doublewrite,
           # per-transaction log flushes, and binary logging (enabled by default in MySQL 8.0+).
           # Keep [client] options last so server options stay under [mysqld].
           my-cnf: |
-            ${{ steps.mysql-config.outputs.auth-config || 'default_authentication_plugin=mysql_native_password' }}
+            ${{ steps.mysql-config.outputs.auth-config }}
             innodb_flush_log_at_trx_commit=0
             sync_binlog=0
             skip_log_bin

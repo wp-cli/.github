@@ -112,10 +112,10 @@ jobs:
             echo "value=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Entries flagged with "nightly": true are the ones the test jobs run with
-      # `continue-on-error`. They can never gate a merge, so running them on every
-      # pull request spends runner time without producing a signal. They run on the
-      # nightly schedule and on manual dispatch instead.
+      # Entries flagged with "nightly": true are either soft-failing jobs that
+      # run with `continue-on-error` (which cannot gate a merge) or secondary
+      # MariaDB LTS legs kept off pull requests to limit runner time. They run
+      # on the nightly schedule and on manual dispatch instead.
       - name: Build the base matrix
         id: base
         env:
@@ -153,7 +153,7 @@ jobs:
               {
                 "php": "7.4",
                 "wp": "latest",
-                "mysql": "mysql-8.0"
+                "mysql": "mysql-8.4"
               },
               {
                 "php": "7.4",
@@ -173,7 +173,7 @@ jobs:
               {
                 "php": "8.1",
                 "wp": "latest",
-                "mysql": "mysql-8.0"
+                "mysql": "mysql-8.4"
               },
               {
                 "php": "8.1",
@@ -183,7 +183,7 @@ jobs:
               {
                 "php": "8.2",
                 "wp": "latest",
-                "mysql": "mysql-8.0"
+                "mysql": "mysql-8.4"
               },
               {
                 "php": "8.2",
@@ -193,11 +193,6 @@ jobs:
               {
                 "php": "8.3",
                 "wp": "latest",
-                "mysql": "mysql-8.0"
-              },
-              {
-                "php": "8.3",
-                "wp": "latest",
                 "mysql": "mysql-8.4"
               },
               {
@@ -208,14 +203,9 @@ jobs:
               {
                 "php": "8.3",
                 "wp": "latest",
-                "mysql": "mariadb-11.4",
+                "mysql": "mariadb-10.11",
                 "dbtype": "mariadb",
                 "nightly": true
-              },
-              {
-                "php": "8.4",
-                "wp": "latest",
-                "mysql": "mysql-8.0"
               },
               {
                 "php": "8.4",
@@ -237,35 +227,23 @@ jobs:
               {
                 "php": "8.5",
                 "wp": "latest",
-                "mysql": "mysql-8.0"
-              },
-              {
-                "php": "8.5",
-                "wp": "latest",
                 "mysql": "mysql-8.4"
               },
               {
                 "php": "8.5",
                 "wp": "latest",
                 "dbtype": "sqlite"
-              },
-              {
-                "php": "8.5",
-                "wp": "latest",
-                "mysql": "mariadb-11.4",
-                "dbtype": "mariadb",
-                "nightly": true
               },
               {
                 "php": "8.6",
                 "wp": "latest",
-                "mysql": "mysql-8.0",
+                "mysql": "mysql-8.4",
                 "coverage": true
               },
               {
                 "php": "8.6",
                 "wp": "latest",
-                "mysql": "mysql-8.4"
+                "mysql": "mysql-9.7"
               },
               {
                 "php": "8.6",
@@ -275,9 +253,8 @@ jobs:
               {
                 "php": "8.6",
                 "wp": "latest",
-                "mysql": "mariadb-11.4",
-                "dbtype": "mariadb",
-                "nightly": true
+                "mysql": "mariadb-12.3",
+                "dbtype": "mariadb"
               },
               {
                 "php": "7.4",
@@ -290,39 +267,19 @@ jobs:
                 "mysql": "mysql-5.7"
               },
               {
-                "php": "7.4",
-                "wp": "trunk",
-                "mysql": "mysql-5.6"
-              },
-              {
                 "php": "8.0",
                 "wp": "trunk",
-                "mysql": "mysql-8.0"
-              },
-              {
-                "php": "8.0",
-                "wp": "trunk",
-                "mysql": "mysql-5.7"
-              },
-              {
-                "php": "8.0",
-                "wp": "trunk",
-                "mysql": "mysql-5.6"
+                "mysql": "mysql-8.4"
               },
               {
                 "php": "8.1",
                 "wp": "trunk",
-                "mysql": "mysql-8.0"
+                "mysql": "mysql-8.4"
               },
               {
                 "php": "8.2",
                 "wp": "trunk",
-                "mysql": "mysql-8.0"
-              },
-              {
-                "php": "8.3",
-                "wp": "trunk",
-                "mysql": "mysql-8.0"
+                "mysql": "mysql-8.4"
               },
               {
                 "php": "8.3",
@@ -337,14 +294,9 @@ jobs:
               {
                 "php": "8.3",
                 "wp": "trunk",
-                "mysql": "mariadb-11.4",
+                "mysql": "mariadb-10.11",
                 "dbtype": "mariadb",
                 "nightly": true
-              },
-              {
-                "php": "8.4",
-                "wp": "trunk",
-                "mysql": "mysql-8.0"
               },
               {
                 "php": "8.4",
@@ -366,29 +318,12 @@ jobs:
               {
                 "php": "8.5",
                 "wp": "trunk",
-                "mysql": "mysql-8.0"
-              },
-              {
-                "php": "8.5",
-                "wp": "trunk",
                 "mysql": "mysql-8.4"
               },
               {
                 "php": "8.5",
                 "wp": "trunk",
                 "dbtype": "sqlite"
-              },
-              {
-                "php": "8.5",
-                "wp": "trunk",
-                "mysql": "mariadb-11.4",
-                "dbtype": "mariadb",
-                "nightly": true
-              },
-              {
-                "php": "8.6",
-                "wp": "trunk",
-                "mysql": "mysql-8.0"
               },
               {
                 "php": "8.6",
@@ -398,14 +333,18 @@ jobs:
               {
                 "php": "8.6",
                 "wp": "trunk",
+                "mysql": "mysql-9.7"
+              },
+              {
+                "php": "8.6",
+                "wp": "trunk",
                 "dbtype": "sqlite"
               },
               {
                 "php": "8.6",
                 "wp": "trunk",
-                "mysql": "mariadb-11.4",
-                "dbtype": "mariadb",
-                "nightly": true
+                "mysql": "mariadb-12.3",
+                "dbtype": "mariadb"
               },
               {
                 "php": "nightly",
@@ -466,9 +405,9 @@ jobs:
                 map(. as $item | select($excludes | any(. as $rule | all($rule|keys[]; $item[.] == $rule[.])) | not)) |
                 unique |
 
-                # Drop the soft-failing entries unless this is a nightly or manual run.
-                # Entries supplied through the `matrix` input have no `nightly` key and
-                # are therefore always kept.
+                # Drop the nightly-only entries unless this is a nightly or manual run.
+                # Entries supplied through the `matrix` input have no `nightly` key by
+                # default and are therefore kept unless they set `"nightly": true`.
                 map(select($include_nightly or (.nightly // false) == false))
               )
             }
