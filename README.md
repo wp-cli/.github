@@ -26,11 +26,11 @@ The branch alias checker workflow automatically ensures that the Composer `branc
 
 1. Runs on every release or can be triggered manually
 2. Checks the latest stable release tag (`vX.Y.Z`)
-3. Leaves the branch-alias alone if it is still ahead of that release: `X.x-dev`, `X.Y.x-dev` (or a higher minor), or an alias for an upcoming major
-4. Otherwise updates the branch-alias to `X.x-dev`
+3. Leaves the branch-alias alone if it still satisfies constraints for that release: `X.x-dev` (for `v1+`), `X.Y.x-dev` (or a higher minor), or an alias for an upcoming major
+4. Otherwise updates the branch-alias to `X.x-dev` (or `0.Y.x-dev` for `0.Y.Z` releases, since `0.x-dev` sorts above the `<0.(Y+1).0` upper bound of `^0.Y` and `~0.Y.Z`)
 5. Creates a pull request if an update is needed
 
-For example, if a repository releases `v2.2.6` or `v2.3.0`, a branch-alias of `2.x-dev` stays unchanged. A stale branch-alias such as `2.1.x-dev` is updated to `2.x-dev`, since `dev-main` would otherwise sort below the latest release and could not satisfy constraints such as `^2.3`. When releasing `v3.0.0`, the branch-alias changes to `3.x-dev`.
+For example, if a repository releases `v2.2.6` or `v2.3.0`, a branch-alias of `2.x-dev` stays unchanged. A stale branch-alias such as `2.1.x-dev` is updated to `2.x-dev`, since `dev-main` would otherwise sort below the latest release and could not satisfy constraints such as `^2.3`. For pre-1.0 releases like `v0.13.5`, a stale `0.12.x-dev` (or `0.x-dev`) is updated to `0.13.x-dev`. When releasing `v3.0.0`, the branch-alias changes to `3.x-dev`.
 
 #### Milestone Merged Pull Requests
 
