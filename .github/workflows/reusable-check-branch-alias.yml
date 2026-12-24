@@ -75,7 +75,14 @@ jobs:
             exit 0
           fi
           
-          EXPECTED_ALIAS="${MAJOR}.x-dev"
+          # For pre-1.0 releases (0.Y.Z), SemVer treats the minor version as
+          # the breaking boundary (^0.Y and ~0.Y.Z require <0.(Y+1).0), so
+          # 0.x-dev would sort above that upper bound. Use 0.Y.x-dev instead.
+          if (( 10#$MAJOR == 0 )); then
+            EXPECTED_ALIAS="0.${MINOR}.x-dev"
+          else
+            EXPECTED_ALIAS="${MAJOR}.x-dev"
+          fi
           
           echo "Expected branch-alias: $EXPECTED_ALIAS"
           
@@ -99,15 +106,18 @@ jobs:
           
           echo "Current branch-alias ($BRANCH_KEY): $CURRENT_ALIAS"
           
-          # The alias is fine as long as dev-main/dev-master still sorts above the
-          # latest release, so that constraints like ^X.Y resolve to it. This lets
-          # repositories keep a major alias (X.x-dev), a minor alias that is ahead
-          # of the latest release (X.Y.x-dev), or an alias for an upcoming major.
-          # Anything older (e.g. 5.1.x-dev after v5.7.0 was released) gets updated.
+          # Leave the alias alone when it is already at or ahead of the latest
+          # release: a major alias (X.x-dev for v1+), a minor alias at or above
+          # the latest minor (X.Y.x-dev), or an alias for an upcoming major.
+          # For 0.Y.Z releases, 0.x-dev is not valid because it sorts above <0.(Y+1).0.
           NEEDS_UPDATE=true
           if [[ "$CURRENT_ALIAS" =~ ^([0-9]+)\.x-dev$ ]]; then
             ALIAS_MAJOR=$((10#${BASH_REMATCH[1]}))
-            if (( ALIAS_MAJOR >= 10#$MAJOR )); then
+            if (( 10#$MAJOR == 0 )); then
+              if (( ALIAS_MAJOR > 0 )); then
+                NEEDS_UPDATE=false
+              fi
+            elif (( ALIAS_MAJOR >= 10#$MAJOR )); then
               NEEDS_UPDATE=false
             fi
           elif [[ "$CURRENT_ALIAS" =~ ^([0-9]+)\.([0-9]+)\.x-dev$ ]]; then
@@ -155,7 +165,7 @@ jobs:
             - Previous branch-alias: `${{ steps.check_alias.outputs.current_alias }}`
             - Updated branch-alias: `${{ steps.check_alias.outputs.expected_alias }}`
 
-            The previous branch-alias was behind the latest release, so version constraints that require the latest release could not be satisfied by the development branch (for example when it is used as a path repository). The branch-alias should point to the major development version of the latest release.
+            The previous branch-alias did not match the latest release line, so version constraints that require the latest release could not be satisfied by the development branch (for example when it is used as a path repository). The branch-alias should point to the current development version (`X.x-dev` for `v1+`, or `0.Y.x-dev` for `0.x` releases).
           STEPS_CHECK_ALIAS_OUTPUTS_EXPECTED_ALIAS: ${{ steps.check_alias.outputs.expected_alias }}
           GITHUB_EVENT_REPOSITORY_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
