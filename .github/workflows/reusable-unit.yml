@@ -49,8 +49,8 @@ jobs:
           extensions: zip, fileinfo
           coverage: ${{ inputs.coverage && ( ( startsWith( inputs.php, '5.' ) || startsWith( inputs.php, '7.0' ) || startsWith( inputs.php, '7.1' ) || startsWith( inputs.php, '7.2' ) ) && 'xdebug' || 'pcov' ) || 'none' }}
           tools: composer
+          github-token: ${{ secrets.GITHUB_TOKEN }}
         env:
-          COMPOSER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Windows runners don't pick up patched PHP builds on their own (shivammathur/setup-php#1139).
           update: ${{ runner.os == 'Windows' }}
 
@@ -65,11 +65,35 @@ jobs:
         run: echo "value=$(date -u +%Y-%W)" >> "$GITHUB_OUTPUT"
 
       - name: Install Composer dependencies & cache dependencies
+        id: composer-install
+        continue-on-error: true
         uses: "ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda" # 4.0.0
         with:
           custom-cache-suffix: ${{ steps.composer-cache-suffix.outputs.value }}
         env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.GITHUB_TOKEN }}"}}'
+          COMPOSER_MAX_PARALLEL_HTTP: 4
           COMPOSER_ROOT_VERSION: dev-${{ github.event.repository.default_branch }}
+
+      # See the note on the equivalent step in reusable-functional.yml: retry
+      # transient codeload.github.com HTTP/2 429 download failures with jittered backoff.
+      - name: Retry Composer install on transient failure
+        if: ${{ steps.composer-install.outcome == 'failure' }}
+        shell: bash
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.GITHUB_TOKEN }}"}}'
+          COMPOSER_MAX_PARALLEL_HTTP: 2
+          COMPOSER_ROOT_VERSION: dev-${{ github.event.repository.default_branch }}
+        run: |
+          for attempt in 1 2 3; do
+            delay=$(( attempt * 15 + RANDOM % 15 ))
+            echo "Composer install failed; retrying in ${delay}s (attempt ${attempt}/3)..."
+            sleep "$delay"
+            if composer install --no-interaction --no-progress --ansi; then
+              exit 0
+            fi
+          done
+          exit 1
 
       # Most packages set `"lock": false`, but where one does not, installing the dependencies
       # writes a composer.lock file. So ask Git whether one is committed rather than whether it exists.
@@ -85,6 +109,9 @@ jobs:
       - name: Upgrade PHPUnit beyond the PHP version locked in composer.lock
         if: ${{ steps.lock_file.outputs.committed == 'true' }}
         shell: bash
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.GITHUB_TOKEN }}"}}'
+          COMPOSER_MAX_PARALLEL_HTTP: 4
         run: |
           composer config --unset platform.php
           composer update --no-interaction --with-all-dependencies phpunit/phpunit
