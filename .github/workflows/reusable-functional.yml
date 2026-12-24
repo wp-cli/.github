@@ -215,8 +215,8 @@ jobs:
           extensions: gd, imagick, mysql, zip, pdo_sqlite, exif, fileinfo
           coverage: ${{ inputs.coverage && inputs.coverage-driver || 'none' }}
           tools: composer
+          github-token: ${{ secrets.GITHUB_TOKEN }}
         env:
-          COMPOSER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Windows runners don't pick up patched PHP builds on their own (shivammathur/setup-php#1139).
           update: ${{ runner.os == 'Windows' }}
 
@@ -243,11 +243,40 @@ jobs:
         run: echo "value=$(date -u +%Y-%W)" >> "$GITHUB_OUTPUT"
 
       - name: Install Composer dependencies & cache dependencies
+        id: composer-install
+        continue-on-error: true
         uses: "ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda" # 4.0.0
         with:
           custom-cache-suffix: ${{ steps.composer-cache-suffix.outputs.value }}
         env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.GITHUB_TOKEN }}"}}'
+          COMPOSER_MAX_PARALLEL_HTTP: 4
           COMPOSER_ROOT_VERSION: dev-${{ github.event.repository.default_branch }}
+
+      # GitHub's api.github.com zipball endpoint redirects to codeload.github.com
+      # without carrying the OAuth token, so concurrent matrix jobs that miss the
+      # Composer cache can hit codeload.github.com's unauthenticated burst limit
+      # (HTTP/2 429). Composer only retries 429 responses when a short Retry-After
+      # header is sent. Retry with jittered backoff so matrix legs do not collide
+      # again, reusing archives already written to Composer's cache before the
+      # action's post step saves it.
+      - name: Retry Composer install on transient failure
+        if: ${{ steps.composer-install.outcome == 'failure' }}
+        shell: bash
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.GITHUB_TOKEN }}"}}'
+          COMPOSER_MAX_PARALLEL_HTTP: 2
+          COMPOSER_ROOT_VERSION: dev-${{ github.event.repository.default_branch }}
+        run: |
+          for attempt in 1 2 3; do
+            delay=$(( attempt * 15 + RANDOM % 15 ))
+            echo "Composer install failed; retrying in ${delay}s (attempt ${attempt}/3)..."
+            sleep "$delay"
+            if composer install --no-interaction --no-progress --ansi; then
+              exit 0
+            fi
+          done
+          exit 1
 
       # Most packages set `"lock": false`, but where one does not, installing the dependencies
       # writes a composer.lock file. So ask Git whether one is committed rather than whether it exists.
@@ -264,6 +293,9 @@ jobs:
       - name: Upgrade PHPUnit beyond the PHP version locked in composer.lock
         if: ${{ inputs.coverage && steps.lock_file.outputs.committed == 'true' }}
         shell: bash
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.GITHUB_TOKEN }}"}}'
+          COMPOSER_MAX_PARALLEL_HTTP: 4
         run: |
           composer config --unset platform.php
           composer update --no-interaction --with-all-dependencies phpunit/phpunit
