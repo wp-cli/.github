@@ -397,18 +397,29 @@ jobs:
       # sniffs and PHPDoc parser classes) are not hashed during initialization.
       # Keying the cache on resolved Composer dependency versions and references
       # ensures dependency upgrades always invalidate stale results.
+      # wp-cli-tests also caches extracted feature-file blocks and their PHPCS
+      # results under /tmp/wp-cli-test-cache-*.
       - name: Cache PHPCS results
         if: steps.check_phpcs_binary_file.outputs.files_exists == 'true' && steps.check_phpcs_binary_file.outputs.deps_hash != ''
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: /tmp/phpcs-cache.json
-          key: ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpcs.xml.dist', 'phpcs.xml') }}-${{ steps.check_phpcs_binary_file.outputs.deps_hash }}-${{ steps.composer-cache-suffix.outputs.value }}
+          path: |
+            /tmp/phpcs-cache.json
+            /tmp/wp-cli-test-cache-*
+          key: ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpcs.xml.dist', 'phpcs.xml', 'phpcs-feature-files.xml.dist', 'phpcs-feature-files.xml') }}-${{ steps.check_phpcs_binary_file.outputs.deps_hash }}-${{ steps.composer-cache-suffix.outputs.value }}
           restore-keys: |
-            ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpcs.xml.dist', 'phpcs.xml') }}-${{ steps.check_phpcs_binary_file.outputs.deps_hash }}-
+            ${{ runner.os }}-phpcs-${{ steps.setup-php.outputs.php-version || 'latest' }}-${{ hashFiles('composer.json', 'phpcs.xml.dist', 'phpcs.xml', 'phpcs-feature-files.xml.dist', 'phpcs-feature-files.xml') }}-${{ steps.check_phpcs_binary_file.outputs.deps_hash }}-
 
       - name: Run PHPCS
         if: steps.check_phpcs_binary_file.outputs.files_exists == 'true'
-        run: vendor/bin/phpcs -q --cache=/tmp/phpcs-cache.json --report=full --report-checkstyle=/tmp/phpcs-checkstyle-report.xml
+        run: |
+          if [ -x vendor/bin/run-phpcs-tests ]; then
+            vendor/bin/run-phpcs-tests -q --cache=/tmp/phpcs-cache.json --report=full --report-checkstyle=/tmp/phpcs-checkstyle-report.xml
+          elif [ -x bin/run-phpcs-tests ]; then
+            bin/run-phpcs-tests -q --cache=/tmp/phpcs-cache.json --report=full --report-checkstyle=/tmp/phpcs-checkstyle-report.xml
+          else
+            vendor/bin/phpcs -q --cache=/tmp/phpcs-cache.json --report=full --report-checkstyle=/tmp/phpcs-checkstyle-report.xml
+          fi
 
       - name: Convert PHPCS report to PR comments
         if: always()
