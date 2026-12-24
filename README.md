@@ -26,7 +26,7 @@ The branch alias checker workflow automatically ensures that the Composer `branc
 
 1. Runs on every release or can be triggered manually
 2. Checks the latest stable release tag (`vX.Y.Z`)
-3. Leaves the branch-alias alone if it still satisfies constraints for that release: `X.x-dev` (for `v1+`), `X.Y.x-dev` (or a higher minor), or an alias for an upcoming major
+3. Leaves the branch-alias alone if it is already at or ahead of that release: `X.x-dev` (for `v1+`), `X.Y.x-dev` (or a higher minor), or an alias for an upcoming major (note that higher minor/major aliases are intentionally preserved even though they do not satisfy constraints for the latest release)
 4. Otherwise updates the branch-alias to `X.x-dev` (or `0.Y.x-dev` for `0.Y.Z` releases, since `0.x-dev` sorts above the `<0.(Y+1).0` upper bound of `^0.Y` and `~0.Y.Z`)
 5. Creates a pull request if an update is needed
 

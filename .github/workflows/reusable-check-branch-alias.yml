@@ -106,10 +106,9 @@ jobs:
           
           echo "Current branch-alias ($BRANCH_KEY): $CURRENT_ALIAS"
           
-          # The alias is fine as long as dev-main/dev-master satisfies constraints
-          # for the latest release (such as ^X.Y or ~0.Y.Z). This lets repositories
-          # keep a major alias (X.x-dev for v1+), a minor alias at or ahead of the
-          # latest release (X.Y.x-dev), or an alias for an upcoming major.
+          # Leave the alias alone when it is already at or ahead of the latest
+          # release: a major alias (X.x-dev for v1+), a minor alias at or above
+          # the latest minor (X.Y.x-dev), or an alias for an upcoming major.
           # For 0.Y.Z releases, 0.x-dev is not valid because it sorts above <0.(Y+1).0.
           NEEDS_UPDATE=true
           if [[ "$CURRENT_ALIAS" =~ ^([0-9]+)\.x-dev$ ]]; then
